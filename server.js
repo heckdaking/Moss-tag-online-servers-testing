@@ -62,11 +62,16 @@ function hit(room, p, d) {
   if (!w || !o || o === p || o.god || !p.pvp || !o.pvp || !p.pos || !o.pos) return;
   if (!fit(p, now) || o.deadUntil > now) return;
   if (d.w !== 'rocket' && p.weapon !== d.w) return;
-  if (now - p.hitAt < w[1] * 1000 || dist(p.pos, o.pos) > w[2]) return;
+  if ((now - p.hitAt < w[1] * 1000 && !(d.w === 'rocket' && now - p.hitAt < 100)) || dist(p.pos, o.pos) > w[2]) return;
   p.hitAt = now;
   all(room, { t: 'blood', p: [o.pos[0], o.pos[1] + 0.8, o.pos[2]], ko: o.ragUntil > now });
   if (o.ragUntil > now) die(room, o, 'waist');
-  else if (Math.random() < 0.5) knock(room, o, 6000);
+  else if (d.w === 'rocket') { // set on fire: burns for 6 seconds, then dies
+    knock(room, o, 9000);
+    all(room, { t: 'burn', id: o.id });
+    clearTimeout(o.timer);
+    o.timer = setTimeout(() => die(room, o, 'burn'), 6000);
+  } else if (Math.random() < 0.5) knock(room, o, 6000);
 }
 
 function pull(room, p, d) {
