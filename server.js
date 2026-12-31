@@ -94,6 +94,7 @@ function look(a) {
   const n = v => Number.isFinite(v) ? v : 0;
   const pick = (list, from) => Array.isArray(list) ? from.filter(k => list.includes(k)) : [];
   return { sp: n(a.sp), gr: !!a.gr, cl: !!a.cl, vy: n(a.vy), ph: n(a.ph), e: n(a.e), k: n(a.k), sw: n(a.sw), c: n(a.c),
+    cs: pick(a.cs, ['cane', 'cone', 'santa', 'shades', 'handL', 'handR']),
     md: String(a.md || '').slice(0, 10), m: pick(a.m, MOD_NAMES), cut: pick(a.cut, LIMB_NAMES) };
 }
 
