@@ -41,20 +41,44 @@ const WEAPONS = { // damage, seconds between hits, range
 };
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
 
+// PvP only: a shot has an even chance to knock someone out; only knocked-out players can be killed or pulled apart
+function knock(room, o, ms) {
+  o.ragUntil = Date.now() + ms;
+  all(room, { t: 'down', id: o.id });
+  clearTimeout(o.timer);
+  o.timer = setTimeout(() => { o.ragUntil = 0; all(room, { t: 'up', id: o.id }); }, ms);
+}
+function die(room, o, part) {
+  clearTimeout(o.timer);
+  o.ragUntil = 0;
+  o.deadUntil = Date.now() + 2000;
+  all(room, { t: 'die', id: o.id, part });
+  o.timer = setTimeout(() => all(room, { t: 'up', id: o.id }), 2100);
+}
+const fit = (p, now) => !(p.ragUntil > now) && !(p.deadUntil > now);
+
 function hit(room, p, d) {
   const w = WEAPONS[d.w], o = room.players.get(d.id), now = Date.now();
-  if (!w || !o || o === p || o.god || !p.pos || !o.pos) return;
+  if (!w || !o || o === p || o.god || !p.pvp || !o.pvp || !p.pos || !o.pos) return;
+  if (!fit(p, now) || o.deadUntil > now) return;
   if (d.w !== 'rocket' && p.weapon !== d.w) return;
   if (now - p.hitAt < w[1] * 1000 || dist(p.pos, o.pos) > w[2]) return;
   p.hitAt = now;
-  o.hp -= w[0];
-  all(room, { t: 'blood', p: [o.pos[0], o.pos[1] + 0.8, o.pos[2]], ko: o.hp <= 0 });
-  if (o.hp <= 0) { // knocked out: back to the start with full health
-    o.hp = 100;
-    o.pos = [0, 0, -78];
-    send(o.ws, { t: 'fix', p: o.pos });
-  }
-  send(o.ws, { t: 'hp', hp: o.hp });
+  all(room, { t: 'blood', p: [o.pos[0], o.pos[1] + 0.8, o.pos[2]], ko: o.ragUntil > now });
+  if (o.ragUntil > now) die(room, o, 'waist');
+  else if (Math.random() < 0.5) knock(room, o, 6000);
+}
+
+function pull(room, p, d) {
+  const o = room.players.get(d.id), now = Date.now();
+  if (!o || o === p || o.god || !p.pvp || !o.pvp || !p.pos || !o.pos) return;
+  if (!fit(p, now) || !(o.ragUntil > now) || dist(p.pos, o.pos) > 4) return;
+  if (d.part === 'armL' || d.part === 'armR') { // survives, but blacks out for 12 seconds
+    if (o.blackUntil > now) return;
+    o.blackUntil = now + 12000;
+    knock(room, o, 12000);
+    send(o.ws, { t: 'arm', part: d.part });
+  } else if (d.part === 'head' || d.part === 'waist') die(room, o, d.part);
 }
 
 // animation, looks and mods: only known fields are passed on
@@ -81,7 +105,7 @@ function move(room, p, d) {
   p.weapon = Object.hasOwn(WEAPONS, d.w) ? d.w : null;
   // head and hand rotations, so others see your real pose
   const full = p.hands && vec(d.hd) && dist(d.hd, chest) < 2 && nums(d.hq, 4) && Array.isArray(d.q) && d.q.length === 2 && d.q.every(q => nums(q, 4));
-  all(room, { id: p.id, p: p.pos, f: +d.f || 0, name: p.name, w: p.weapon, ts: +d.ts || 0, a, ...(full ? { h: p.hands, hd: d.hd, hq: d.hq, q: d.q } : {}) }, p);
+  all(room, { id: p.id, fg: nums(d.fg, 2) ? d.fg : undefined, p: p.pos, f: +d.f || 0, name: p.name, w: p.weapon, ts: +d.ts || 0, a, ...(full ? { h: p.hands, hd: d.hd, hq: d.hq, q: d.q } : {}) }, p);
   if (!room.it && room.players.size > 1) return setIt(room, p.id);
   if (room.it !== p.id || Date.now() - room.tagAt < 3000) return;
   for (const o of room.players.values()) {
@@ -155,11 +179,14 @@ wss.on('connection', (ws, req) => {
       if (d.t === 'npc') npc(room, p, d);
       else if (d.t === 'hit') hit(room, p, d);
       else if (d.t === 'rag') rag(room, p, d);
+      else if (d.t === 'pvp') p.pvp = !!d.on;
+      else if (d.t === 'pull') pull(room, p, d);
       else if (d.t) event(room, p, d);
       else move(room, p, d);
     } catch {}
   });
   ws.on('close', () => {
+    clearTimeout(p.timer);
     room.players.delete(p.id);
     all(room, { id: p.id, bye: true });
     if (room.it === p.id) setIt(room, room.players.size > 1 ? room.players.keys().next().value : 0);
