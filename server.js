@@ -3,22 +3,144 @@ const { WebSocketServer } = require('ws');
 const app = express();
 app.use(express.static('public'));
 const server = app.listen(process.env.PORT || 3000);
-const wss = new WebSocketServer({ server, maxPayload: 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 2048 });
+
+// The server owns these: who is in each room, who is "it", NPC spawns and speed limits.
 let nextId = 1;
-const send = (room, from, msg) => {
-  for (const c of wss.clients)
-    if (c !== from && c.room === room && c.readyState === 1) c.send(msg);
+const rooms = { 1: newRoom(), 2: newRoom(), 3: newRoom() };
+function newRoom() { return { loose: new Map(), players: new Map(), it: 0, tagAt: 0, npcs: [-3, -1, 1, 3].map(x => ({ id: nextId++, p: [x, 0, -85], f: 0 })) }; }
+const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
+const all = (room, msg, except) => room.players.forEach(p => p !== except && send(p.ws, msg));
+const vec = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+function setIt(room, id) {
+  room.it = id;
+  room.tagAt = Date.now();
+  all(room, { t: 'it', id, name: room.players.get(id)?.name || '' });
+}
+
+function allowed(p, to) {
+  const now = Date.now();
+  const dt = Math.min(1, (now - p.time) / 1000);
+  p.time = now;
+  p.budget = Math.min(6, p.budget + 14 * dt);
+  if (!p.pos) return true;
+  // teleports: between the lab and the map, or back to the lab start
+  const jump = (to[0] > 400) !== (p.pos[0] > 400) || Math.hypot(to[0], to[2] + 78) < 3;
+  const flat = Math.hypot(to[0] - p.pos[0], to[2] - p.pos[2]);
+  if (jump && flat > p.budget && now - p.tpAt > 1500) { p.tpAt = now; return true; }
+  if (flat > p.budget || to[1] - p.pos[1] > p.budget) return false;
+  p.budget -= flat;
+  return true;
+}
+
+const WEAPONS = { // damage, seconds between hits, range
+  bat: [25, 0.3, 3.5], katana: [40, 0.25, 3.5], hammer: [60, 0.6, 3.5],
+  pistol: [20, 0.25, 40], rifle: [15, 0.1, 40], shotgun: [50, 0.7, 16], rocket: [80, 1, 60],
 };
+const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
+
+function hit(room, p, d) {
+  const w = WEAPONS[d.w], o = room.players.get(d.id), now = Date.now();
+  if (!w || !o || o === p || !p.pos || !o.pos) return;
+  if (d.w !== 'rocket' && p.weapon !== d.w) return;
+  if (now - p.hitAt < w[1] * 1000 || dist(p.pos, o.pos) > w[2]) return;
+  p.hitAt = now;
+  o.hp -= w[0];
+  all(room, { t: 'blood', p: [o.pos[0], o.pos[1] + 0.8, o.pos[2]], ko: o.hp <= 0 });
+  if (o.hp <= 0) { // knocked out: back to the start with full health
+    o.hp = 100;
+    o.pos = [0, 0, -78];
+    send(o.ws, { t: 'fix', p: o.pos });
+  }
+  send(o.ws, { t: 'hp', hp: o.hp });
+}
+
+function move(room, p, d) {
+  if (!vec(d.p)) return;
+  p.name = String(d.name || 'Player').slice(0, 14);
+  if (!allowed(p, d.p)) return send(p.ws, { t: 'fix', p: p.pos });
+  p.pos = d.p;
+  // hands must be within arm's reach of the body
+  const chest = [d.p[0], d.p[1] + 1, d.p[2]];
+  p.hands = Array.isArray(d.h) && d.h.length === 2 && d.h.every(h => vec(h) && dist(h, chest) < 2.5) ? d.h : null;
+  p.weapon = Object.hasOwn(WEAPONS, d.w) ? d.w : null;
+  // head and hand rotations, so others see your real pose
+  const full = p.hands && vec(d.hd) && dist(d.hd, chest) < 2 && nums(d.hq, 4) && Array.isArray(d.q) && d.q.length === 2 && d.q.every(q => nums(q, 4));
+  all(room, { id: p.id, p: p.pos, f: +d.f || 0, name: p.name, w: p.weapon, ...(full ? { h: p.hands, hd: d.hd, hq: d.hq, q: d.q } : {}) }, p);
+  if (!room.it && room.players.size > 1) return setIt(room, p.id);
+  if (room.it !== p.id || Date.now() - room.tagAt < 3000) return;
+  for (const o of room.players.values()) {
+    if (o === p || !o.pos) continue;
+    const body = [o.pos[0], o.pos[1] + 0.8, o.pos[2]];
+    if (dist(p.pos, o.pos) < 1.2 || p.hands?.some(h => dist(h, body) < 0.7)) return setIt(room, o.id);
+  }
+}
+
+// one player at a time controls a ragdoll; a held one can't be stolen
+function rag(room, p, d) {
+  const n = room.npcs.find(n => n.id === d.id), now = Date.now();
+  if (!n) return;
+  if (n.held && n.owner !== p.id && now - n.at < 500) return;
+  const msg = { t: 'rag', id: n.id };
+  if (d.gone) { room.npcs = room.npcs.filter(x => x !== n); msg.gone = true; }
+  else if (vec(d.stand)) { n.p = msg.stand = d.stand; n.held = false; }
+  else if (Array.isArray(d.pts) && d.pts.length === 10 && d.pts.every(vec)) {
+    Object.assign(n, { owner: p.id, held: !!d.held, at: now, p: [d.pts[0][0], 0, d.pts[0][2]] });
+    msg.pts = d.pts;
+    msg.cut = Array.isArray(d.cut) ? d.cut.filter(k => ['head', 'armL', 'armR', 'handL', 'handR'].includes(k)) : [];
+  } else return;
+  all(room, msg, p);
+}
+
+// gore, weapons on the ground, balls and balloons
+function event(room, p, d) {
+  if (d.t === 'fx' && ['hurt', 'sever', 'ripApart', 'burst3'].includes(d.n) && Array.isArray(d.a)) all(room, { t: 'fx', n: d.n, id: d.id, a: d.a.slice(0, 2) }, p);
+  if (d.t === 'drop' && Object.hasOwn(WEAPONS, d.k) && vec(d.p) && vec(d.v)) {
+    const w = { t: 'drop', wid: String(d.wid).slice(0, 12), k: d.k, p: d.p, v: d.v, spin: +d.spin || 0 };
+    room.loose.set(w.wid, w);
+    if (room.loose.size > 24) room.loose.delete(room.loose.keys().next().value);
+    all(room, w, p);
+  }
+  if (d.t === 'take') { room.loose.delete(d.wid); all(room, { t: 'take', wid: d.wid }, p); }
+  if (d.t === 'loon' && Number.isInteger(d.i) && d.i >= 0 && d.i < 14) all(room, { t: 'loon', i: d.i }, p);
+  if (d.t === 'ball' && [0, 1, 2, 3].includes(d.i) && vec(d.p) && vec(d.v)) all(room, { t: 'ball', i: d.i, p: d.p, v: d.v }, p);
+  if (d.t === 'clear') { room.npcs.forEach(n => all(room, { t: 'rag', id: n.id, gone: true }, p)); room.npcs = []; }
+}
+
+function npc(room, p, d) {
+  if (!vec(d.p) || !p.pos || dist(d.p, p.pos) > 4 || Date.now() - p.npcAt < 1000) return;
+  p.npcAt = Date.now();
+  const n = { id: nextId++, p: d.p, f: +d.f || 0 };
+  room.npcs.push(n);
+  if (room.npcs.length > 8) all(room, { t: 'rag', id: room.npcs.shift().id, gone: true });
+  all(room, { t: 'npc', ...n });
+}
+
 wss.on('connection', (ws, req) => {
-  const room = new URL(req.url, 'http://x').searchParams.get('room');
-  if (!['1', '2', '3'].includes(room)) return ws.close();
-  ws.room = room;
-  ws.id = nextId++;
+  const room = rooms[new URL(req.url, 'http://x').searchParams.get('room')];
+  if (!room) return ws.close();
+  const p = { ws, id: nextId++, name: 'Player', pos: null, budget: 6, time: Date.now(), tpAt: 0, npcAt: 0, hp: 100, hitAt: 0, weapon: null };
+  room.players.set(p.id, p);
+  send(ws, { t: 'hi', id: p.id });
+  room.loose.forEach(w => send(ws, w));
+  room.npcs.forEach(n => send(ws, { t: 'npc', id: n.id, p: n.p, f: n.f }));
+  send(ws, { t: 'it', id: room.it, name: room.players.get(room.it)?.name || '' });
   ws.on('error', () => {});
   ws.on('message', data => {
     try {
-      send(room, ws, JSON.stringify({ ...JSON.parse(data), id: ws.id, bye: false }));
+      const d = JSON.parse(data);
+      if (d.t === 'npc') npc(room, p, d);
+      else if (d.t === 'hit') hit(room, p, d);
+      else if (d.t === 'rag') rag(room, p, d);
+      else if (d.t) event(room, p, d);
+      else move(room, p, d);
     } catch {}
   });
-  ws.on('close', () => send(room, ws, JSON.stringify({ id: ws.id, bye: true })));
+  ws.on('close', () => {
+    room.players.delete(p.id);
+    all(room, { id: p.id, bye: true });
+    if (room.it === p.id) setIt(room, room.players.size > 1 ? room.players.keys().next().value : 0);
+  });
 });
