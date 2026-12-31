@@ -1054,7 +1054,7 @@ const baseGore=goreFrame;goreFrame=dt=>{baseGore(dt);
       if(held.parent!==hand)hand.add(held);held.scale.setScalar(1/you.root.scale.x);held.position.copy(you.named['Bone.021'].position).multiplyScalar(.8);
       const want=new T.Quaternion().setFromEuler(new T.Euler(bat?-1.1+k*1.9:-swing*1.2,you.face,0,'YXZ'));held.quaternion.copy(hand.getWorldQuaternion(new T.Quaternion()).invert().multiply(want))}}
   for(let i=shots.length;i--;){const s=shots[i],p=s.m.position;s.life-=dt;p.addScaledVector(s.v,dt);s.m.lookAt(p.clone().add(s.v));
-    if(s.life<=0||p.y<.1||solids.some(o=>p.x>o.a&&p.x<o.b&&p.z>o.c&&p.z<o.d&&p.y>o.y&&p.y<o.t)||victims().some(g=>flat(g.p,p)<.6&&Math.abs(g.p.y+.8-p.y)<1)){boom(p.clone());S.remove(s.m);shots.splice(i,1)}}
+    if(s.ghost){if(s.life<=0){S.remove(s.m);shots.splice(i,1)}}else if(s.life<=0||p.y<.1||solids.some(o=>p.x>o.a&&p.x<o.b&&p.z>o.c&&p.z<o.d&&p.y>o.y&&p.y<o.t)||victims().some(g=>flat(g.p,p)<.6&&Math.abs(g.p.y+.8-p.y)<1)){boom(p.clone());window.netSend?.({t:'boom',sid:s.sid,p:p.toArray()});S.remove(s.m);shots.splice(i,1)}}
   for(let i=fx.length;i--;){const f=fx[i];f.life-=dt;const k=1-f.life/f.max;f.m.scale.setScalar(f.size*(.3+.7*k));f.m.material.opacity=.8*(1-k);if(f.life<=0){S.remove(f.m);fx.splice(i,1)}}
   for(const g of[...list,...clones,...targets,dummy])if(g.dead&&g!==you){ragStep(g,dt);g.gone-=dt}
   if(!H){revive();if(dummy.dead&&dummy.gone<=0){dummy.dead=false;for(const k in dummy.cut)regrow(dummy,k);dummy.root.scale.setScalar(1.3)}}
@@ -1114,7 +1114,7 @@ function groundColor(p){let best=null;for(const o of solids)if(p.x>o.a&&p.x<o.b&
 const stepDust=(p,n=1)=>emit(p,n,{c:[groundColor(p)],s:.022,v:.25,up:.25,g:3,life:.25,spread:.06,a:.55});
 const boomLight=new T.PointLight(0xff8833,0,18);S.add(boomLight);
 const rings2=[],scorches=[];
-boom=at=>{sfx('boom',1);shake=Math.max(shake,calm?0:1);const c=groundColor(at),k=calm?.4:1;
+boom=(at,ghost)=>{sfx('boom',1);shake=Math.max(shake,calm?0:1);const c=groundColor(at),k=calm?.4:1;
   boomLight.position.copy(at).y+=.6;boomLight.intensity=6*k;
   emit(at,45*k,{c:[0xffee99,0xffaa22,0xff5511],puff:1,glow:1,s:.35,grow:1.6,v:5,drag:.9,life:.45,spread:.3});
   emit(at,35*k,{c:[0x222222,0x3a3a3a,0x555555],puff:1,s:.35,grow:1.1,v:2.5,up:1.6,drag:.96,life:2.2,a:.65,spread:.6});
@@ -1122,6 +1122,7 @@ boom=at=>{sfx('boom',1);shake=Math.max(shake,calm?0:1);const c=groundColor(at),k
   emit(at,30*k,{c:[c,0x333333],s:.12,v:6,up:4,g:16,life:1.4});
   const ring=new T.Mesh(new T.RingGeometry(.8,1,32),new T.MeshBasicMaterial({color:0xffddaa,transparent:true,side:T.DoubleSide,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.copy(at);S.add(ring);rings2.push({m:ring,t:0});
   const h=floorAt({p:at})[0];if(at.y-h<1.2){const s=new T.Mesh(new T.CircleGeometry(1.3,20),new T.MeshBasicMaterial({color:0x050302,transparent:true,opacity:.6,depthWrite:false}));s.rotation.x=-Math.PI/2;s.position.set(at.x,h+.03,at.z);S.add(s);scorches.push(s);if(scorches.length>12)S.remove(scorches.shift())}
+  if(ghost)return;
   for(const g of victims()){const v=g.p.clone().add(V(0,.7,0)).sub(at),l=v.length();if(l<4)down(g,v.setY(0).normalize().multiplyScalar(10-l*1.5).add(V(0,9-l,0)),l<2?2:0)}
   for(const g of dolls){const v=mid(g).clone().sub(at),l=v.length();if(l<5)shove(g,v.normalize().multiplyScalar(16-l*2.5).add(V(0,6,0)))}};
 const baseDown=down;down=(g,kick,limbs)=>{emit(g.p.clone().add(V(0,.9,0)),14,{c:[g.col||0xffffff,0xffffff],s:.07,v:3,up:2,g:9,life:.7});baseDown(g,kick,limbs)};
@@ -1490,7 +1491,7 @@ function resetFrame(){return;if(!inRag())return;const b=V(resetBtn.x,resetBtn.y,
 let frameNo=0;
 function lodFrame(){frameNo++;for(const g of list){const m=g.model.children[0];if(!m.geometry.boundingSphere||m.geometry.boundingSphere.radius<3)m.geometry.boundingSphere=new T.Sphere(V(0,.6,0),3);m.frustumCulled=g!==you&&!g.rag}
   if(inVR())lamps.forEach((l,i)=>l.visible=i<4);else lamps.forEach(l=>l.visible=true)}
-const baseAnim2=animate;animate=(g,...a)=>{if(g!==you&&g.p.distanceToSquared(you.p)>625&&frameNo%3){g.root.position.copy(g.p);return}baseAnim2(g,...a)};
+const baseAnim2=animate;animate=(g,...a)=>{if(g!==you&&!g.net&&g.p.distanceToSquared(you.p)>625&&frameNo%3){g.root.position.copy(g.p);return}baseAnim2(g,...a)};
 const baseFrameVR=modFrame;modFrame=t=>{baseFrameVR(t);vrFrame(t);resetFrame();lodFrame();
   if(inVR()&&panel.visible){const h=hands.find(h=>h.side==='left');if(h){panel.position.copy(h.p);panel.position.y+=.3;panel.lookAt(head())}}};
 </script>
@@ -1626,7 +1627,7 @@ const C3=c=>new T.Color(c),NIGHT=C3(0x0b1230),DAY=C3(0x8fc4ee),DUSK=C3(0xf08a52)
   orb=(c,r)=>{const m=new T.Mesh(new T.SphereGeometry(r,16,12),new T.MeshBasicMaterial({color:c,fog:false}));S.add(m);m.visible=false;return m},
   sunBall=orb(0xfff0b0,7),moon=orb(0xdde6ff,5);
 let old=null,clock=20;const prev=modFrame;let last=performance.now();
-modFrame=t=>{prev(t);const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;clock+=dt;
+modFrame=t=>{prev(t);const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;clock=window.srvOff===undefined?clock+dt:(Date.now()+window.srvOff)/1000%180;
   const on=onTestMap(),sun=window.labSun;sunBall.visible=moon.visible=on;
   if(!on){if(old){hemi.color.copy(old.c);hemi.groundColor.copy(old.g);hemi.intensity=old.i;sun.color.set(0xffffff);sun.intensity=.55;sun.position.set(20,40,10);sun.target.position.set(0,0,0);sun.target.updateMatrixWorld();old=null}return}
   if(!old)old={c:hemi.color.clone(),g:hemi.groundColor.clone(),i:hemi.intensity};
@@ -1685,7 +1686,7 @@ const balls=[[68,-151],[64,-147],[72,-156],[60,-153]].map(([x,z],i)=>{const m=pu
   for(const[x,z]of[[-12,-134],[24,-136],[42,-146],[-20,-90],[16,-70]]){solid(x,z,1.6,1.6,1.6,0xb07a3c);solid(x+1.7,z,1.6,1.6,1.6,0x9c6a32);solid(x+.8,z,1.5,1.5,1.5,0xc28a48,1.6)}
   for(const[x,z]of[[8,-74],[-8,-74],[20,-96],[40,-96],[20,-130],[40,-130],[0,-134],[60,-132]]){put(new T.CylinderGeometry(.08,.12,4,6),0x333844,x,2,z);put(new T.SphereGeometry(.28,8,6),0xfff3c4,x,4.1,z).material.emissive.set(0xffdd88);solids.push({a:x-.12,b:x+.12,c:z-.12,d:z+.12,y:0,t:4,s:'metal'})}
   for(const[x,z,w,dp]of[[24,-78,44,2.4],[1,-112,2.4,66],[42,-112,2.4,66],[24,-134,56,2.4]])put(new T.BoxGeometry(w,.03,dp),0xc9b48a,x,.02+(w>dp?.004:0),z)}
-let last=0;const before=modFrame;modFrame=t=>{before(t);const now=t/1000,dt=Math.min(.05,Math.max(0,now-last));last=now;
+let last=0;const before=modFrame;modFrame=t=>{before(t);const now=(Date.now()+(window.srvOff||0))/1000%100000,dt=Math.min(.05,Math.max(0,now-last));last=now;
   // platforms carry whoever stands on them
   for(const p of movs){const off=Math.sin(now*p.sp)*p.amp*(p.axis==='y'?.5:1)+(p.axis==='y'?p.amp*.5:0),dv=off-p.off,o=p.o,on=you.p.x>o.a-.2&&you.p.x<o.b+.2&&you.p.z>o.c-.2&&you.p.z<o.d+.2&&Math.abs(you.p.y-o.t)<.25&&you.v.y<=.1;p.off=off;
     const x=p.x+(p.axis==='x'?off:0),z=p.z+(p.axis==='z'?off:0),y=p.y+(p.axis==='y'?off:0);p.m.position.set(x,y+p.h/2,z);Object.assign(o,{a:x-p.w/2,b:x+p.w/2,c:z-p.d/2,d:z+p.d/2,y,t:y+p.h});if(on){you.p[p.axis]+=dv;if(p.axis==='y')you.p.y=o.t}}
@@ -1790,9 +1791,9 @@ function connect(n){if(n===room&&ws&&ws.readyState<2)return;room=n;if(ws){ws.onc
   say('JOINING SERVER '+n+'...');ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/?room='+n);
   ws.onopen=()=>say('SERVER '+n);
   ws.onclose=()=>{say('DISCONNECTED - STEP ON A PAD');[...peers.keys()].forEach(drop)};
-  ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(d.t==='hi'){myId=d.id;netForget();return}
+  ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(d.t==='hi'){myId=d.id;window.srvOff=d.now-Date.now();netForget();return}
     if(d.t==='rag')return netRag(d);
-    if(['fx','drop','take','blood','loon','ball'].includes(d.t))return netEvent(d);
+    if(['fx','drop','take','blood','loon','ball','shot','boom','army','mfx'].includes(d.t))return netEvent(d);
     if(d.t==='npc')return netNpc(d);
     if(d.t==='fix'){you.p.set(...d.p);you.v.set(0,0,0);return}
     if(d.t==='it'){const me=d.id===myId;say('SERVER '+room+(d.id?' - '+(me?'YOU ARE':String(d.name).slice(0,14)+' IS')+' IT':''));if(me)beep(220);return}
@@ -1802,14 +1803,14 @@ function connect(n){if(n===room&&ws&&ws.readyState<2)return;room=n;if(ws){ws.onc
       const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.fillStyle='#000a';x.fillRect(0,0,256,64);x.fillStyle='#fff';x.font='bold 32px Verdana';x.textAlign='center';x.fillText(String(d.name).slice(0,14),128,43,244);
       const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));s.scale.set(.8,.2,1);s.position.y=1.75;g.root.add(s);
       o={g,mitts:[mitt(),mitt()],to:V(...d.p)};peers.set(d.id,o)}
-    o.d=d;o.to.set(...d.p);o.face=+d.f||0;o.h=Array.isArray(d.h)&&d.h.every(ok)?d.h:null}}
+    o.d=d;window.netSnap?.(o,d);o.to.set(...d.p);o.face=+d.f||0;o.h=Array.isArray(d.h)&&d.h.every(ok)?d.h:null}}
 const pick=document.createElement('select');pick.style.cssText='display:block;margin:8px auto;padding:10px;font-size:18px';pick.innerHTML=[1,2,3].map(n=>`<option value="${n}">Server ${n}</option>`).join('');$('usePC').before(pick);
 pick.onchange=()=>connect(+pick.value);connect(1);
 const frame=modFrame;let last=0;modFrame=t=>{frame(t);const dt=Math.min(.05,(t-last)/1000);last=t;
   const y=!!hands.find(h=>h.side==='left')?.src?.gamepad?.buttons[5]?.pressed;if(inVR()&&y&&!yDown)spawn();yDown=y;
   const on=pads.find(p=>Math.hypot(you.p.x-p.x,you.p.z-RZ-11)<.9&&you.p.y<.6)?.n||0;if(on&&on!==inside){pick.value=on;connect(on)}inside=on;
   for(const o of peers.values())if(o.d)netPose(o,dt);
-  if(ws?.readyState===1&&t-sent>50){sent=t;let name='Player';try{name=localStorage.getItem('mossName')||name}catch(e){}ws.send(JSON.stringify({p:arr(you.p),f:+you.face.toFixed(2),name,...netState()}))}};
+  if(ws?.readyState===1&&t-sent>45){sent=t;let name='Player';try{name=localStorage.getItem('mossName')||name}catch(e){}ws.send(JSON.stringify({p:arr(you.p),f:+you.face.toFixed(2),name,...netState()}))}};
 window.netPeers=peers;window.netPlace=place;window.netOnline=()=>ws?.readyState===1;window.netId=()=>myId;window.netSend=m=>{if(ws?.readyState===1)ws.send(JSON.stringify(m))};
 }</script>
 <script>{
@@ -1861,7 +1862,7 @@ let tip=null,next=0;const frame=modFrame;modFrame=t=>{frame(t);
     if(speed>2.5&&t>next){const d=V(0,0,1).applyQuaternion(held.quaternion);
       for(const g of dolls)if(mid(g).distanceTo(p)<.5){shove(g,d.clone().multiplyScalar(speed*2).add(V(0,3,0)));next=t+300;sfx('whoosh',1)}
       for(const[id,o]of list_())if(body(o).some(b=>b.distanceTo(p)<.4)){hit(id);next=t+350}}}else tip=null;
-  for(const s of shots)for(const[id,o]of list_())if(!s.sent&&body(o).some(p=>p.distanceTo(s.m.position)<.9)){s.sent=true;window.netSend?.({t:'hit',id,w:'rocket'})}};
+  for(const s of shots)for(const[id,o]of list_())if(!s.ghost&&!s.sent&&body(o).some(p=>p.distanceTo(s.m.position)<.9)){s.sent=true;window.netSend?.({t:'hit',id,w:'rocket'})}};
 }</script>
 <script>{
 // ---- shared ragdolls: whoever grabs or hits one moves it for everybody ----
@@ -1895,11 +1896,12 @@ let sent=0;const frame=modFrame;modFrame=t=>{
 const send=m=>window.netSend?.(m),online=()=>!!window.netOnline?.(),r=v=>[+v.x.toFixed(2),+v.y.toFixed(2),+v.z.toFixed(2)];
 let applying=false,depth=0;
 // gore: the player moving a ragdoll decides what happens to it
-const F={hurt,sever,ripApart,burst3},wrap=n=>(g,...a)=>{
+const F={hurt,sever,ripApart,burst3,openUp},wrap=n=>(g,...a)=>{
   if(g.nid&&!applying&&!depth&&netTheirs(g.nid))return;
-  if(g.nid&&!applying&&!depth&&netMine(g.nid))send({t:'fx',n,id:g.nid,a:a.map(x=>typeof x==='number'?x:!!x)});
+  if(n!=='hurt'&&g.nid&&!applying&&!depth&&netMine(g.nid))send({t:'fx',n,id:g.nid,a:a.map(x=>typeof x==='number'||typeof x==='string'?x:!!x)});
+  if(n==='hurt'){const own=!depth;try{return F.hurt(g,...a)}finally{if(own&&g.nid&&!applying&&netMine(g.nid))send({t:'fx',n:'splat',id:g.nid,a:[6]})}}
   depth++;try{return F[n](g,...a)}finally{depth--}};
-hurt=wrap('hurt');sever=wrap('sever');ripApart=wrap('ripApart');burst3=wrap('burst3');
+hurt=wrap('hurt');sever=wrap('sever');ripApart=wrap('ripApart');burst3=wrap('burst3');openUp=wrap('openUp');
 // menu ragdolls go through the server too
 const add0=addDoll,clear0=clearDolls,npc0=netNpc,forget0=netForget;
 const quiet=f=>(...a)=>{const was=applying;applying=true;try{return f(...a)}finally{applying=was}};
@@ -1924,5 +1926,115 @@ window.netEvent=quiet(d=>{
 let sent=0;const frame=modFrame;modFrame=t=>{frame(t);scan();
   if(t-sent<100)return;sent=t;
   netBalls.forEach((b,i)=>{if(b.v.length()>.5&&Math.hypot(b.m.position.x-you.p.x,b.m.position.z-you.p.z)<1.8)send({t:'ball',i,p:r(b.m.position),v:r(b.v)})})};
+}</script>
+<script>{
+// ---- full sync: smooth remote monkeys, held weapons, mods, shots, clones ----
+const MODS=['big','tiny','head','long','flat','spin','tumble','rainbow','faces','god','disco','bright','army'];
+const r=n=>+(+n).toFixed(3),DELAY=120,send=m=>window.netSend?.(m),peers=()=>window.netPeers||new Map();
+let ghost=false;
+const pose0=window.netPose,state0=window.netState;
+// what you send: your exact animation state, not just where you are
+let lastP=null,lastT=0,speed=0;
+window.netState=()=>{const now=performance.now(),dt=(now-lastT)/1000;
+  if(lastP&&dt>0)speed=Math.min(30,Math.hypot(you.p.x-lastP.x,you.p.z-lastP.z)/dt);
+  lastP=you.p.clone();lastT=now;
+  return{...state0(),ts:Math.round(now),a:{sp:r(speed),gr:!!you.ground,cl:!!you.climb,vy:r(you.v.y),ph:r(you.ph),e:r(you.emote||0),k:you.kind|0,sw:r(swing),c:you.col??0,
+    md:you.moodT>0?you.mood:'',m:MODS.filter(k=>mod[k]),cut:Object.keys(you.cut)}}};
+// what you receive: kept in a short buffer and played back slightly late, so it never stutters
+window.netSnap=(o,d)=>{const now=performance.now();if(!d.ts||!d.a)return;
+  o.off=o.off===undefined?now-d.ts:Math.min(o.off+.5,now-d.ts);
+  (o.buf||=[]).push({ts:d.ts,p:V(...d.p),f:+d.f||0,a:d.a});if(o.buf.length>30)o.buf.shift()};
+const mix=(a,b,k)=>a+(b-a)*k,turn=(a,b,k)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*k;
+function sample(o){const b=o.buf,at=performance.now()-o.off-DELAY;
+  while(b.length>2&&b[1].ts<=at)b.shift();
+  const A=b[0],B=b[1]||A;let k=B.ts>A.ts?T.MathUtils.clamp((at-A.ts)/(B.ts-A.ts),0,1):1;
+  if(A.p.distanceTo(B.p)>5)k=1; // teleport
+  const x=A.a,y=B.a,n=k<.5?x:y;
+  return{p:A.p.clone().lerp(B.p,k),f:turn(A.f,B.f,k),a:{...n,sp:mix(x.sp,y.sp,k),vy:mix(x.vy,y.vy,k),ph:mix(x.ph,y.ph,k),e:x.k===y.k?mix(x.e,y.e,k):n.e,sw:n.sw}}}
+// same grip as your own monkey: arm raised, weapon attached to the hand
+function grip(g,gun,k,sw){if(g.cut.armR){gun.visible=false;return}gun.visible=true;
+  const s=Math.sin(sw/.3*Math.PI),bat=k==='bat',arm=g.arm[1],hand=g.named['Bone.020'];
+  arm.at.set(-.42,bat?.6+s*.15:.55,bat?.48+s*.25:.55-s*.12);g.root.updateMatrixWorld(true);reach(g,arm);g.root.updateMatrixWorld(true);
+  if(gun.parent!==hand)hand.add(gun);gun.scale.setScalar(1/g.root.scale.x);gun.position.copy(g.named['Bone.021'].position).multiplyScalar(.8);
+  const want=new T.Quaternion().setFromEuler(new T.Euler(bat?-1.1+s*1.9:-sw*1.2,g.face,0,'YXZ'));
+  gun.quaternion.copy(hand.getWorldQuaternion(new T.Quaternion()).invert().multiply(want))}
+window.netPose=(o,dt)=>{const g=o.g,d=o.d;g.net=true;
+  const s=o.buf?.length?sample(o):null,a=s?s.a:d.a||{},flags=new Set(a.m||[]);
+  o.flags=flags;
+  if(d.w!==o.w){o.gun?.removeFromParent();o.w=d.w;o.gun=d.w?model(d.w):null;if(o.gun)S.add(o.gun)}
+  if(Number.isFinite(a.c)&&a.c!==g.col){g.col=a.c;paint(g,g.col)}
+  for(const k of a.cut||[])if(LIMBS[k]&&!g.cut[k])sever(g,k,1e9);
+  for(const k in g.cut)if(!(a.cut||[]).includes(k))regrow(g,k);
+  if(flags.has('rainbow')){g.mats.forEach((m,i)=>{if(M.m[i]==='Body')m.color.setHSL(performance.now()/4000%1,.9,.55).convertSRGBToLinear().multiplyScalar(2.6)});o.rgb=true}
+  else if(o.rgb){o.rgb=false;paint(g,g.col)}
+  if(d.h&&d.hd){ // VR player
+    if(s)o.to.copy(s.p);if(o.gun){if(o.gun.parent!==S)S.add(o.gun);o.gun.scale.setScalar(1);o.gun.visible=true}
+    o.vr=true;return pose0(o,dt)}
+  if(o.vr){o.vr=false;if(g.rest)g.arm.forEach((m,i)=>{m.bones[1].position.copy(g.rest[i][0]);m.bones[2].position.copy(g.rest[i][1])})}
+  if(s){g.p.copy(s.p);g.face=s.f}else{g.p.lerp(o.to,Math.min(1,dt*18));g.face=o.face}
+  g.ground=a.gr!==false;g.climb=!!a.cl;g.v.set(0,a.vy||0,0);g.ph=a.ph||0;g.emote=a.e||0;g.kind=a.k|0;
+  if(flags.has('faces')){g.mood=Object.keys(EXPR)[Math.floor(performance.now()/200)%5];g.moodT=.2}
+  else if(a.md&&EXPR[a.md]){g.mood=a.md;g.moodT=.2}else g.moodT=0;
+  // use THEIR body mods for their monkey, not yours
+  const keep={};for(const k of MODS){keep[k]=mod[k];mod[k]=flags.has(k)}
+  try{animate(g,a.sp||0,0,dt,'tile',0)}finally{Object.assign(mod,keep)}
+  if(o.gun)grip(g,o.gun,o.w,a.sw||0)};
+// clone army, orbit and black hole
+const armies=new Map(),r2=n=>+n.toFixed(2);
+const dropArmy=id=>{armies.get(id)?.forEach(g=>S.remove(g.root));armies.delete(id)};
+let sentArmy=0,had=false;
+function armyNet(t,dt){
+  if(t-sentArmy>90&&(clones.length||had)){sentArmy=t;had=!!clones.length;
+    send({t:'army',c:clones.map(g=>[r2(g.p.x),r2(g.p.y),r2(g.p.z),r2(g.face),g.dead?1:0])})}
+  for(const[id,list]of armies){if(!peers().has(id)){dropArmy(id);continue}
+    for(const g of list){if(g.dead){ragStep(g,dt);continue}
+      const sp=Math.min(4,g.p.distanceTo(g.to)*10);g.p.lerp(g.to,Math.min(1,dt*12));g.face=g.toF;g.ground=true;animate(g,sp,0,dt,'tile',0)}}}
+function armyMsg(d){if(!d.c.length)return dropArmy(d.id);
+  let list=armies.get(d.id);if(!list)armies.set(d.id,list=[]);
+  while(list.length>d.c.length)S.remove(list.pop().root);
+  d.c.forEach(([x,y,z,f,dead],i)=>{let g=list[i];
+    if(g&&g.dead&&!dead){S.remove(g.root);g=null}
+    if(!g){g=list[i]=gorilla(i+20);face(g);g.col=Object.values(FURS)[i%8];paint(g,g.col);g.p.set(x,y,z);g.land=g.emote=0;g.net=true;g.to=V(x,y,z);animate(g,0,0,.016)}
+    g.to.set(x,y,z);g.toF=f;if(dead&&!g.dead)ragdoll(g,V(0,5,0))})}
+// gunshots, swings and rockets
+const attack0=attack;attack=()=>{const c=cool,n=shots.length,k=weapon;attack0();if(!(k&&cool>c))return;
+  if(shots.length>n){const s=shots[shots.length-1];s.sid=window.netId?.()+'-'+Date.now();
+    send({t:'shot',k:'rocket',sid:s.sid,p:s.m.position.toArray().map(r),v:s.v.toArray().map(r)});return}
+  const vr=inVR()&&gunHand&&held,from=vr?held.position.clone():you.p.clone().add(V(0,1.05,0));
+  const to=vr?from.clone().add(V(0,0,12).applyQuaternion(held.quaternion)):target();
+  send({t:'shot',k,p:from.toArray().map(r),to:to.toArray().map(r)})};
+function shotMsg(d){const p=V(...d.p),v=at3(p);
+  if(d.k==='rocket'){const m=model('missile'),vel=V(...d.v);m.position.copy(p);S.add(m);shots.push({m,v:vel,life:3,ghost:true,sid:d.sid});sfx('whoosh',v);return}
+  if(['bat','katana','hammer'].includes(d.k))return sfx('whoosh',v);
+  const to=V(...d.to),dir=to.clone().sub(p).normalize(),from=p.addScaledVector(dir,.9),len=Math.min(from.distanceTo(to),16);
+  sfx('shot',v);emit(from,10,{c:[0xffee88,0xff8822],glow:1,s:.07,v:3,life:.14});
+  for(let i=1;i<9;i++)emit(from.clone().addScaledVector(dir,len*i/9),1,{c:[0xffdd66],glow:1,s:.03,v:0,life:.08})}
+function boomMsg(d){const i=shots.findIndex(s=>s.ghost&&s.sid===d.sid);if(i>=0){S.remove(shots[i].m);shots.splice(i,1)}
+  ghost=true;try{boom(V(...d.p),true)}finally{ghost=false}}
+const shove1=shove;shove=(g,k)=>{if(!ghost)shove1(g,k)};
+// nuke and airhorn
+const blast=()=>{shake=Math.max(shake,calm?0:1.2);if(ac)horn()};
+const nuke0=ACTIONS.nuke,horn0=ACTIONS.horn;
+ACTIONS.nuke=()=>{nuke0();send({t:'mfx',n:'nuke'})};ACTIONS.horn=()=>{horn0();send({t:'mfx',n:'horn'})};
+// blood from hard landings is decided by whoever is moving the ragdoll
+const splat=(g,j)=>{const at=mid(g).clone();thud(at3(at)*Math.min(1.2,j/9));if(gore&&j>=5){spray(at,Math.min(40,j*3|0),j*.22);pool(at.x,floorAt({p:at})[0],at.z,rnd(.15,.3)+j*.02)}};
+const impact0=impact;impact=(g,j)=>{if(g.nid&&window.netTheirs(g.nid))return;
+  if(g.nid&&window.netMine(g.nid))send({t:'fx',n:'splat',id:g.nid,a:[j]});impact0(g,j)};
+const event0=window.netEvent,rag0=window.netRag;
+window.netEvent=d=>{
+  if(d.t==='shot')return shotMsg(d);if(d.t==='boom')return boomMsg(d);if(d.t==='army')return armyMsg(d);
+  if(d.t==='mfx'){if(d.n==='nuke')blast();else if(ac)horn();return}
+  if(d.t==='fx'&&d.n==='splat'){const g=dolls.find(g=>g.nid===d.id);if(g)splat(g,d.a[0]);return}
+  event0(d)};
+// apply remote cuts even while someone else owns the ragdoll
+window.netRag=d=>{const i=dolls.findIndex(g=>g.nid===d.id),g=dolls[i];
+  if(g&&d.pts)for(const k of d.cut||[])if(!g.cut[k])event0({t:'fx',n:'sever',id:d.id,a:[k,1e9]});
+  rag0(d)};
+// rave lamps and fullbright light up the room for everyone
+let pt=0,lit=false;const frame=modFrame;modFrame=t=>{frame(t);const dt=Math.min(.05,Math.max(0,(t-pt)/1000));pt=t;armyNet(t,dt);
+  const any=k=>[...peers().values()].some(o=>o.flags?.has(k));
+  if(any('bright'))hemi.intensity=1.8;
+  if(any('disco')){lit=true;lamps.forEach((l,i)=>{l.color.setHSL((Math.floor(t/500)*.23+i*.17)%1,1,.55);l.intensity=1.8})}
+  else if(lit){lit=false;lt=0}};
 }</script>
 </body></html>
