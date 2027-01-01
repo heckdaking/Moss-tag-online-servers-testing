@@ -2222,7 +2222,7 @@ const back=new T.Mesh(new T.BoxGeometry(.4,2.6,W+.2),mat('metal',0xb8bcc4));back
 solids.push({a:MX,b:MX+.42,c:MZ-W/2-.1,d:MZ+W/2+.1,y:0,t:2.6,s:'metal'});
 {const s=sign3d('MIRROR',1.6,'#0ff','#10201a');s.position.set(MX,3,MZ);s.rotation.y=-Math.PI/2;S.add(s)}
 const mc=new T.PerspectiveCamera();mc.rotation.y=Math.PI/2;let frameN=0,small=false;
-function reflect(){const e=C.getWorldPosition(V(0,0,0)),d=MX-e.x,vr=inVR();if(d<.15||d>10||Math.abs(e.z-MZ)>8||(vr&&frameN%3))return;
+function reflect(){const e=C.getWorldPosition(V(0,0,0)),d=MX-e.x,vr=inVR();if(d<.15||d>10||Math.abs(e.z-MZ)>8||frameN%(vr?3:2))return;
   if(vr!==small){small=vr;rt.setSize(vr?192:384,vr?128:256)}
   mc.position.set(MX+d,e.y,e.z);mc.updateMatrixWorld(true);mc.projectionMatrix.makePerspective(e.z-MZ-W/2,e.z-MZ+W/2,Y1-e.y,Y0-e.y,d,d+25);mc.projectionMatrixInverse.copy(mc.projectionMatrix).invert();
   const head=you.named['Bone.032'],hs=head.scale.x,vis=you.root.visible,mouth=you.mouth.visible,old=R.getRenderTarget(),xr=R.xr.enabled,g=you.cos?.shades;
@@ -2311,7 +2311,7 @@ const click=up=>{audio();const t=ac.currentTime,k=vol*(up?.6:1);nz(t,'highpass',
 const out=document.createElement('canvas');out.width=1920;out.height=1080;const ox=out.getContext('2d');
 let mode=0,recorder=null,start=0,held=false,last=0,job=null;
 function toggleRec(){if(recorder){recorder.stop();recorder=null;return}
- audio();ox.fillRect(0,0,1920,1080);const stream=out.captureStream(30),tap=taps.get(ac);if(tap)stream.addTrack(tap.stream.getAudioTracks()[0].clone());
+ audio();ox.fillRect(0,0,1920,1080);const stream=out.captureStream(24),tap=taps.get(ac);if(tap)stream.addTrack(tap.stream.getAudioTracks()[0].clone());
  const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/webm;codecs=h264,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),parts=[],r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
  r.ondataavailable=e=>parts.push(e.data);r.onstop=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type}));a.download='monkey-video-'+Date.now()+(type.includes('mp4')?'.mp4':'.webm');document.body.append(a);a.click();a.remove();stream.getTracks().forEach(t=>t.stop())};
  r.start(1000);recorder=r;start=performance.now()}
@@ -2323,8 +2323,9 @@ const label=()=>{sx.font='bold 20px monospace';sx.fillStyle='#fff';sx.fillText(M
 function aimLens(){const head=V(you.p.x,you.p.y+1.15,you.p.z),f=fwd();
  lens.fov=mode===1?75:62;lens.updateProjectionMatrix();
  if(mode===1){ // first person: exactly what your eyes see
-  if(inVR()){C.getWorldPosition(lens.position);C.getWorldQuaternion(lens.quaternion)}
-  else{lens.position.set(you.p.x+Math.sin(yaw)*.2,you.p.y+1.4,you.p.z+Math.cos(yaw)*.2);lens.lookAt(lens.position.clone().add(V(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))))}}
+  const at=you.named['Bone.032'].getWorldPosition(V(0,0,0));
+  if(inVR()){C.getWorldPosition(lens.position);lens.position.y=Math.max(lens.position.y+.35,at.y+.28);lens.position.addScaledVector(f,.25);C.getWorldQuaternion(lens.quaternion)}
+  else{lens.position.copy(at).addScaledVector(f,.46);lens.position.y+=.28;lens.lookAt(lens.position.clone().add(V(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))))}}
  else{if(mode===2)lens.position.copy(cam.localToWorld(V(.02,0,.19)));
   else{const from=head.clone().addScaledVector(f,-3);from.y+=1;if(you.p.x>400&&window.mapRay){const k=mapRay(head,from);if(k<1)from.lerpVectors(head,from,Math.max(.15,k-.1))}lens.position.copy(from)}
   lens.lookAt(head)}
@@ -2333,9 +2334,9 @@ function shoot(){const vr=inVR();if(vr&&job)return;aimLens();
  const first=mode===1,b=you.named['Bone.032'],hs=b.scale.x,vis=you.root.visible,mouth=you.mouth.visible,g=you.cos?.shades,gv=g?.visible,old=R.getRenderTarget(),xr=R.xr.enabled,fv=flip.visible;
  you.root.visible=true;you.mouth.visible=!first;b.scale.setScalar(first?.001:1);if(g)g.visible=!first;cam.visible=mode===0;back.visible=flip.visible=false;R.xr.enabled=false;
  const restore=()=>{R.setRenderTarget(old);R.xr.enabled=xr;you.root.visible=vis;you.mouth.visible=mouth;b.scale.setScalar(hs);if(g)g.visible=gv;cam.visible=back.visible=true;flip.visible=fv};
- const dest=recorder?ox:sx,dw=recorder?1920:480,dh=recorder?1080:270;
+ const dest=recorder?ox:sx,dw=recorder?1920:480,dh=recorder?1080:270,rw=recorder?1280:480,rh=recorder?720:270;
  const shown=()=>{if(recorder)sx.drawImage(out,0,0,480,270);label()};
- if(!vr){const pr=R.getPixelRatio(),el=R.domElement,k=Math.min(1,el.width/dw,el.height/dh),w=Math.floor(dw*k),h=Math.floor(dh*k);
+ if(!vr){const pr=R.getPixelRatio(),el=R.domElement,k=Math.min(1,el.width/rw,el.height/rh),w=Math.floor(rw*k),h=Math.floor(rh*k);
   R.getSize(size);R.setRenderTarget(null);R.setViewport(0,0,w/pr,h/pr);R.render(S,lens);dest.drawImage(el,0,el.height-h,w,h,0,0,dw,dh);R.setViewport(0,0,size.x,size.y);restore();shown();return}
  const w=recorder?1280:320,h=recorder?720:180,gl=R.getContext();
  if(!rt||rt.width!==w){rt?.dispose();rt=new T.WebGLRenderTarget(w,h);rt.texture.encoding=T.sRGBEncoding}
@@ -2362,6 +2363,6 @@ const chain=modFrame;modFrame=t=>{chain(t);const now=performance.now(),dt=Math.m
  for(const b of[rec,modeB]){if(inVR()){const w=cam.localToWorld(b.at.clone()),h=hands.find(h=>h!==hand&&h.p.distanceTo(w)<(b.on?.08:.055));if(h&&!b.on){press(b);h.src?.gamepad?.hapticActuators?.[0]?.pulse(.7,25)}b.on=!!h}
   b.t=Math.max(0,b.t-dt);b.m.position.copy(b.at).addScaledVector(b.dir,b.t>0||b.on?-.009*(b===modeB?-1:1):0)}
  led.material.color.set(recorder?0xff2020:0x330000);
- job?.();const gap=recorder?(inVR()?41:32):(inVR()?250:150);if(now-last>gap&&(recorder||held||cam.position.distanceTo(you.p)<3.5)){last=now;shoot()}};
+ job?.();const gap=recorder?41:held?(inVR()?250:150):500;if(now-last>gap&&(recorder||held||cam.position.distanceTo(you.p)<3.5)){last=now;shoot()}};
 }</script>
 </body></html>
