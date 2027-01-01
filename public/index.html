@@ -105,7 +105,7 @@ document.getElementById('boot').addEventListener('pointerdown',()=>{theme.play()
 </script>
 <script>
 var LOOK={light:.4,far:36,fov:70};const T=THREE,$=id=>document.getElementById(id),V=(x,y,z)=>new T.Vector3(x,y,z),rnd=(a,b)=>a+Math.random()*(b-a);
-const R=new T.WebGLRenderer({antialias:true});R.outputEncoding=T.sRGBEncoding;R.setPixelRatio(Math.min(devicePixelRatio,1.25));document.body.prepend(R.domElement);
+const R=new T.WebGLRenderer({antialias:true});R.outputEncoding=T.sRGBEncoding;R.setPixelRatio(Math.min(devicePixelRatio,1));document.body.prepend(R.domElement);
 const S=new T.Scene();S.background=new T.Color(0x0b0b05);S.fog=new T.Fog(0x0b0b05,7,36);
 const C=new T.PerspectiveCamera(70,1,.1,80);
 onresize=()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()};onresize();
@@ -689,7 +689,7 @@ function modFrame(t){const s=t/1000;
   // screen filters
   const st=R.domElement.style,f=(mod.acid?`hue-rotate(${calm?120:s*110%360}deg) saturate(3.5) `:'')+(mod.thermal?'invert(1) hue-rotate(180deg) saturate(5) contrast(1.4)':'');
   if(st.filter!==f)st.filter=f;st.imageRendering=mod.pixel?'pixelated':'';
-  const ratio=mod.pixel?.18:Math.min(devicePixelRatio,1.25);if(ratio!==modFrame.ratio){if(modFrame.ratio||mod.pixel){R.setPixelRatio(ratio);R.setSize(innerWidth,innerHeight)}modFrame.ratio=ratio}
+  const ratio=mod.pixel?.18:Math.min(devicePixelRatio,1);if(ratio!==modFrame.ratio){if(modFrame.ratio||mod.pixel){R.setPixelRatio(ratio);R.setSize(innerWidth,innerHeight)}modFrame.ratio=ratio}
   const pulse=track&&!calm?level*.045:0;st.transform=(mod.mirror?'scaleX(-1) ':'')+(pulse?`scale(${1+pulse})`:'');
   let spec=null;if(analyser){spec=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(spec)}
   drawShow(s,spec);
@@ -2250,12 +2250,12 @@ const frame=modFrame;modFrame=t=>{frame(t);frameN++;
 // ---- test map extras: my cosmetics on the stumps and a huge mirror (positions come from Maptest.glb: redo them when the map changes) ----
 {const TOP=58.77,FLOOR=57,SX=516.685,
   spots=[['cane',92.8],['cone',96.7],['santa',101.68],['shades',105.58]].map(([k,z])=>{const show=ITEMS[k].clone();show.position.set(SX,TOP,z);show.rotation.y=-Math.PI/2;show.scale.setScalar(2);S.add(show);return{k,z,show,on:true}});
-const X0=489,X1=515,Y0=FLOOR+.05,Y1=66.5,MZ=109.07,W=X1-X0,rt=new T.WebGLRenderTarget(1024,384);rt.texture.encoding=T.sRGBEncoding;
+const X0=489,X1=515,Y0=FLOOR+.05,Y1=66.5,MZ=109.07,W=X1-X0,rt=new T.WebGLRenderTarget(768,288);rt.texture.encoding=T.sRGBEncoding;
 const pg=new T.PlaneGeometry(W,Y1-Y0),uv=pg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,1-uv.getX(i));
 const glass=new T.Mesh(pg,new T.MeshBasicMaterial({map:rt.texture,fog:false}));glass.position.set((X0+X1)/2,(Y0+Y1)/2,MZ);glass.rotation.y=Math.PI;S.add(glass);
 const mc=new T.PerspectiveCamera();let count=0,low=false;
-function shine(){const e=C.getWorldPosition(V(0,0,0)),d=MZ-e.z,vr=inVR();if(d<.15||d>19||e.x<X0-3||e.x>X1+3||e.y<FLOOR-1||e.y>Y1+3||(vr&&count++%3))return;
-  if(vr!==low){low=vr;rt.setSize(vr?512:1024,vr?192:384)}
+function shine(){const e=C.getWorldPosition(V(0,0,0)),d=MZ-e.z,vr=inVR();if(d<.15||d>19||e.x<X0-3||e.x>X1+3||e.y<FLOOR-1||e.y>Y1+3||(count++%(vr?3:2)))return;
+  if(vr!==low){low=vr;rt.setSize(vr?384:768,vr?144:288)}
   mc.position.set(e.x,e.y,MZ+d);mc.updateMatrixWorld(true);mc.projectionMatrix.makePerspective(X0-e.x,X1-e.x,Y1-e.y,Y0-e.y,d,d+60);mc.projectionMatrixInverse.copy(mc.projectionMatrix).invert();
   const head=you.named['Bone.032'],hs=head.scale.x,vis=you.root.visible,mouth=you.mouth.visible,old=R.getRenderTarget(),xr=R.xr.enabled,g=you.cos?.shades;
   you.root.visible=you.mouth.visible=true;head.scale.setScalar(1);if(g)g.visible=true;glass.visible=false;
@@ -2269,7 +2269,7 @@ const last=modFrame;modFrame=t=>{last(t);
 // ---- banana video camera (test lab spawn) ----
 const taps=new Map(),plain=AudioNode.prototype.connect;
 AudioNode.prototype.connect=function(to,...a){if(to instanceof AudioDestinationNode){let t=taps.get(this.context);if(!t)taps.set(this.context,t=this.context.createMediaStreamDestination());plain.call(this,t)}return plain.call(this,to,...a)};
-const HOME=V(1.8,1.05,-79),MODES=['THIRD PERSON','FRONT VIEW','SELFIE'],cam=new T.Group();S.add(cam);cam.position.copy(HOME);cam.rotation.y=Math.PI*.9;
+const HOME=V(1.8,1.05,-79),MODES=['THIRD PERSON','FIRST PERSON','SELFIE'],cam=new T.Group();S.add(cam);cam.position.copy(HOME);cam.rotation.y=Math.PI*.9;
 const std=(c,r=.5,m=.2)=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m}),black=std(0x111216,.45,.5),steel=std(0xc8ccd4,.25,.8),rubber=std(0x1c1c1e,.9,0),wood=std(0xffffff,.65,0),postW=std(0xb89070,.8,0);
 const add=(g,m,x,y,z,par=cam,rx=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.rotation.x=rx;par.add(o);return o},box=(w,h,d)=>new T.BoxGeometry(w,h,d),cyl=(r,l,n=32,r2=r)=>new T.CylinderGeometry(r2,r,l,n),H=Math.PI/2;
 // rounded wooden body
@@ -2300,6 +2300,9 @@ add(box(.25,.15,.012),black,-.025,0,-.064);const back=add(new T.PlaneGeometry(.2
 const flip=new T.Group();cam.add(flip);add(box(.25,.15,.014),black,0,.245,.01,flip);add(box(.03,.04,.014),steel,0,.165,.01,flip);add(new T.PlaneGeometry(.232,.1305),show,0,.245,.0175,flip);
 // wooden post it rests on
 const post=new T.Group();S.add(post);add(cyl(.2,.86,20,.14),postW,HOME.x,.43,HOME.z,post);
+const glue=grp=>{const by=new Map();for(const m of[...grp.children])if(m.isMesh&&m!==back&&m!==led&&m.material!==show){m.updateMatrix();const g=(m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone()).applyMatrix4(m.matrix);(by.get(m.material)||by.set(m.material,[]).get(m.material)).push(g);grp.remove(m)}
+ for(const[mt,list]of by){const g=new T.BufferGeometry();for(const[n,k]of[['position',3],['normal',3],['uv',2]]){const a=new Float32Array(list.reduce((t,q)=>t+q.attributes.position.count*k,0));let o=0;for(const q of list){if(q.attributes[n])a.set(q.attributes[n].array,o);o+=q.attributes.position.count*k}g.setAttribute(n,new T.BufferAttribute(a,k))}grp.add(new T.Mesh(g,mt))}};
+glue(cam);glue(flip);
 // buttons that really go in
 const btn=(x,y,z,r,c,rx)=>{add(cyl(r+.007,.008,24),steel,x,y,z,cam,rx);const m=add(cyl(r,.022,24),std(c,.35,.1),x,y,z,cam,rx);return{m,at:m.position.clone(),dir:rx?V(0,0,1):V(0,-1,0),t:0,on:false}};
 const rec=btn(.1,.135,0,.026,0xd81e1e,0),modeB=btn(.133,.015,-.068,.017,0x2f7de0,H);
@@ -2309,29 +2312,40 @@ const out=document.createElement('canvas');out.width=1920;out.height=1080;const 
 let mode=0,recorder=null,start=0,held=false,last=0,job=null;
 function toggleRec(){if(recorder){recorder.stop();recorder=null;return}
  audio();ox.fillRect(0,0,1920,1080);const stream=out.captureStream(30),tap=taps.get(ac);if(tap)stream.addTrack(tap.stream.getAudioTracks()[0].clone());
- const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),parts=[],r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:1e7});
+ const type=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/webm;codecs=h264,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),parts=[],r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
  r.ondataavailable=e=>parts.push(e.data);r.onstop=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type}));a.download='monkey-video-'+Date.now()+(type.includes('mp4')?'.mp4':'.webm');document.body.append(a);a.click();a.remove();stream.getTracks().forEach(t=>t.stop())};
  r.start(1000);recorder=r;start=performance.now()}
 const press=(b,up)=>{b.t=.15;click(false);setTimeout(()=>click(true),110);b===rec?toggleRec():mode=(mode+1)%3};
 const fwd=()=>inVR()?C.getWorldDirection(V(0,0,0)).setY(0).normalize():V(Math.sin(yaw),0,Math.cos(yaw));
-// the shot is rendered off screen and read back without stalling the game
-const lens=new T.PerspectiveCamera(60,16/9,.08,240),targets={};
-const target=(w,h)=>targets[w]||(targets[w]=Object.assign(new T.WebGLRenderTarget(w,h),{}));
-function shoot(){const w=recorder?1920:480,h=recorder?1080:270,rt=target(w,h),gl=R.getContext();rt.texture.encoding=T.sRGBEncoding;
- const head=V(you.p.x,you.p.y+1.15,you.p.z),f=fwd();let from;
- if(mode===2){from=cam.localToWorld(V(.02,0,.19))}else{from=head.clone().addScaledVector(f,mode?2.4:-3);from.y+=mode?.25:1;
-  if(you.p.x>400&&window.mapRay){const k=mapRay(head,from);if(k<1)from.lerpVectors(head,from,Math.max(.15,k-.1))}}
- lens.fov=62;lens.updateProjectionMatrix();lens.position.copy(from);lens.lookAt(head);lens.updateMatrixWorld();
- const b=you.named['Bone.032'],hs=b.scale.x,vis=you.root.visible,mouth=you.mouth.visible,g=you.cos?.shades,gv=g?.visible,old=R.getRenderTarget(),xr=R.xr.enabled;
- you.root.visible=you.mouth.visible=true;b.scale.setScalar(1);if(g)g.visible=true;cam.visible=mode!==2;back.visible=false;const fv=flip.visible;flip.visible=false;
- R.xr.enabled=false;R.setRenderTarget(rt);R.render(S,lens);
- const px=new Uint8Array(w*h*4),done=()=>{const img=new ImageData(w,h),n=w*4;for(let y=0;y<h;y++)img.data.set(px.subarray((h-1-y)*n,(h-y)*n),y*n);for(let i=3;i<px.length;i+=4)img.data[i]=255;
-   if(w===1920){ox.putImageData(img,0,0);sx.drawImage(out,0,0,480,270)}else sx.putImageData(img,0,0);
-   sx.font='bold 20px monospace';sx.fillStyle='#fff';sx.fillText(MODES[mode],12,256);if(recorder){const s=(performance.now()-start)/1000|0;sx.fillStyle='#f22';sx.fillText('\u25cf REC '+(s/60|0)+':'+String(s%60).padStart(2,'0'),12,28)}stex.needsUpdate=true};
+// On PC the shot is drawn on the game's own canvas and copied on the graphics card. VR has to read it back.
+const lens=new T.PerspectiveCamera(60,16/9,.08,240),raw=document.createElement('canvas'),rx=raw.getContext('2d'),size=new T.Vector2();let rt=null;
+const label=()=>{sx.font='bold 20px monospace';sx.fillStyle='#fff';sx.fillText(MODES[mode],12,256);if(recorder){const s=(performance.now()-start)/1000|0;sx.fillStyle='#f22';sx.fillText('\u25cf REC '+(s/60|0)+':'+String(s%60).padStart(2,'0'),12,28)}stex.needsUpdate=true};
+function aim(){const head=V(you.p.x,you.p.y+1.15,you.p.z),f=fwd();
+ lens.fov=mode===1?75:62;lens.updateProjectionMatrix();
+ if(mode===1){ // first person: exactly what your eyes see
+  if(inVR()){C.getWorldPosition(lens.position);C.getWorldQuaternion(lens.quaternion)}
+  else{lens.position.set(you.p.x+Math.sin(yaw)*.2,you.p.y+1.4,you.p.z+Math.cos(yaw)*.2);lens.lookAt(lens.position.clone().add(V(Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))))}}
+ else{if(mode===2)lens.position.copy(cam.localToWorld(V(.02,0,.19)));
+  else{const from=head.clone().addScaledVector(f,-3);from.y+=1;if(you.p.x>400&&window.mapRay){const k=mapRay(head,from);if(k<1)from.lerpVectors(head,from,Math.max(.15,k-.1))}lens.position.copy(from)}
+  lens.lookAt(head)}
+ lens.updateMatrixWorld()}
+function shoot(){const vr=inVR();if(vr&&job)return;aim();
+ const first=mode===1,b=you.named['Bone.032'],hs=b.scale.x,vis=you.root.visible,mouth=you.mouth.visible,g=you.cos?.shades,gv=g?.visible,old=R.getRenderTarget(),xr=R.xr.enabled,fv=flip.visible;
+ you.root.visible=true;you.mouth.visible=!first;b.scale.setScalar(first?.001:1);if(g)g.visible=!first;cam.visible=mode===0;back.visible=flip.visible=false;R.xr.enabled=false;
+ const restore=()=>{R.setRenderTarget(old);R.xr.enabled=xr;you.root.visible=vis;you.mouth.visible=mouth;b.scale.setScalar(hs);if(g)g.visible=gv;cam.visible=back.visible=true;flip.visible=fv};
+ const dest=recorder?ox:sx,dw=recorder?1920:480,dh=recorder?1080:270;
+ const shown=()=>{if(recorder)sx.drawImage(out,0,0,480,270);label()};
+ if(!vr){const pr=R.getPixelRatio(),el=R.domElement,k=Math.min(1,el.width/dw,el.height/dh),w=Math.floor(dw*k),h=Math.floor(dh*k);
+  R.getSize(size);R.setRenderTarget(null);R.setViewport(0,0,w/pr,h/pr);R.render(S,lens);dest.drawImage(el,0,el.height-h,w,h,0,0,dw,dh);R.setViewport(0,0,size.x,size.y);restore();shown();return}
+ const w=recorder?1280:320,h=recorder?720:180,gl=R.getContext();
+ if(!rt||rt.width!==w){rt?.dispose();rt=new T.WebGLRenderTarget(w,h);rt.texture.encoding=T.sRGBEncoding}
+ R.setRenderTarget(rt);R.render(S,lens);
+ const px=new Uint8Array(w*h*4),done=()=>{if(raw.width!==w){raw.width=w;raw.height=h}rx.putImageData(new ImageData(new Uint8ClampedArray(px.buffer),w,h),0,0);
+   const d=recorder?ox:sx,W=d.canvas.width,H2=d.canvas.height;d.save();d.translate(0,H2);d.scale(1,-1);d.drawImage(raw,0,0,W,H2);d.restore();shown()};
  if(gl.fenceSync){const buf=gl.createBuffer();gl.bindBuffer(gl.PIXEL_PACK_BUFFER,buf);gl.bufferData(gl.PIXEL_PACK_BUFFER,px.length,gl.STREAM_READ);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,0);const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);gl.flush();
   job=()=>{if(gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED)return;gl.bindBuffer(gl.PIXEL_PACK_BUFFER,buf);gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,px);gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);gl.deleteBuffer(buf);gl.deleteSync(sync);job=null;done()}}
  else{R.readRenderTargetPixels(rt,0,0,w,h,px);done()}
- R.setRenderTarget(old);R.xr.enabled=xr;you.root.visible=vis;you.mouth.visible=mouth;b.scale.setScalar(hs);if(g)g.visible=gv;cam.visible=back.visible=true;flip.visible=fv}
+ restore()}
 // grab and drop
 let hand=null;
 function camGrab(){if(held){held=false;return}if(cam.position.distanceTo(V(you.p.x,you.p.y+1,you.p.z))<2.5)held=true}
@@ -2348,6 +2362,6 @@ const chain=modFrame;modFrame=t=>{chain(t);const now=performance.now(),dt=Math.m
  for(const b of[rec,modeB]){if(inVR()){const w=cam.localToWorld(b.at.clone()),h=hands.find(h=>h!==hand&&h.p.distanceTo(w)<(b.on?.08:.055));if(h&&!b.on){press(b);h.src?.gamepad?.hapticActuators?.[0]?.pulse(.7,25)}b.on=!!h}
   b.t=Math.max(0,b.t-dt);b.m.position.copy(b.at).addScaledVector(b.dir,b.t>0||b.on?-.009*(b===modeB?-1:1):0)}
  led.material.color.set(recorder?0xff2020:0x330000);
- job?.();if(!job&&now-last>(recorder?32:80)&&(recorder||held||cam.position.distanceTo(you.p)<7)){last=now;shoot()}};
+ job?.();const gap=recorder?(inVR()?41:32):(inVR()?250:150);if(now-last>gap&&(recorder||held||cam.position.distanceTo(you.p)<3.5)){last=now;shoot()}};
 }</script>
 </body></html>
