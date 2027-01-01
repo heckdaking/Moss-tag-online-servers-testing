@@ -2243,5 +2243,23 @@ const frame=modFrame;modFrame=t=>{frame(t);frameN++;
     if(held)hand={p:held.p,q:held.ray.getWorldQuaternion(Q()).multiply(flip)};else hold=null}
   else{if(weapon)hold=null;if(hold)hand=armHold(you)}
   cane(you,hand);reflect()};
+
+// ---- test map extras: my cosmetics on the stumps and a huge mirror (positions come from Maptest.glb: redo them when the map changes) ----
+{const TOP=58.77,FLOOR=57,SX=516.685,
+  spots=[['cane',92.8],['cone',96.7],['santa',101.68],['shades',105.58]].map(([k,z])=>{const show=ITEMS[k].clone();show.position.set(SX,TOP,z);show.rotation.y=-Math.PI/2;show.scale.setScalar(2);S.add(show);return{k,z,show,on:true}});
+const X0=489,X1=515,Y0=FLOOR+.05,Y1=66.5,MZ=109.07,W=X1-X0,rt=new T.WebGLRenderTarget(1024,384);rt.texture.encoding=T.sRGBEncoding;
+const pg=new T.PlaneGeometry(W,Y1-Y0),uv=pg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setX(i,1-uv.getX(i));
+const glass=new T.Mesh(pg,new T.MeshBasicMaterial({map:rt.texture,fog:false}));glass.position.set((X0+X1)/2,(Y0+Y1)/2,MZ);glass.rotation.y=Math.PI;S.add(glass);
+const mc=new T.PerspectiveCamera();let count=0,low=false;
+function shine(){const e=C.getWorldPosition(V(0,0,0)),d=MZ-e.z,vr=inVR();if(d<.15||d>19||e.x<X0-3||e.x>X1+3||e.y<FLOOR-1||e.y>Y1+3||(vr&&count++%3))return;
+  if(vr!==low){low=vr;rt.setSize(vr?512:1024,vr?192:384)}
+  mc.position.set(e.x,e.y,MZ+d);mc.updateMatrixWorld(true);mc.projectionMatrix.makePerspective(X0-e.x,X1-e.x,Y1-e.y,Y0-e.y,d,d+60);mc.projectionMatrixInverse.copy(mc.projectionMatrix).invert();
+  const head=you.named['Bone.032'],hs=head.scale.x,vis=you.root.visible,mouth=you.mouth.visible,old=R.getRenderTarget(),xr=R.xr.enabled,g=you.cos?.shades;
+  you.root.visible=you.mouth.visible=true;head.scale.setScalar(1);if(g)g.visible=true;glass.visible=false;
+  R.xr.enabled=false;R.setRenderTarget(rt);R.render(S,mc);R.setRenderTarget(old);R.xr.enabled=xr;
+  you.root.visible=vis;you.mouth.visible=mouth;head.scale.setScalar(hs);if(g)g.visible=false;glass.visible=true}
+const last=modFrame;modFrame=t=>{last(t);
+  for(const s of spots){const near=Math.abs(you.p.y-FLOOR)<3&&Math.hypot(you.p.x-SX,you.p.z-s.z)<1.15||inVR()&&hands.some(h=>h.p.distanceTo(V(SX,TOP+.3,s.z))<.6);if(near&&!s.on)toggle(s.k);s.on=near}
+  shine()};}
 }</script>
 </body></html>
