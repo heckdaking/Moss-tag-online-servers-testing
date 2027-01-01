@@ -2265,7 +2265,7 @@ const last=modFrame;modFrame=t=>{last(t);
   for(const s of spots){const near=Math.abs(you.p.y-FLOOR)<3&&Math.hypot(you.p.x-SX,you.p.z-s.z)<1.15||inVR()&&hands.some(h=>h.p.distanceTo(V(SX,TOP+.3,s.z))<.6);if(near&&!s.on)toggle(s.k);s.on=near}
   shine()};}
 }</script>
-<script>{
+<script>'use strict';{
 // ---- banana video camera (test lab spawn) ----
 const taps=new Map(),plain=AudioNode.prototype.connect;
 AudioNode.prototype.connect=function(to,...a){if(to instanceof AudioDestinationNode){let t=taps.get(this.context);if(!t)taps.set(this.context,t=this.context.createMediaStreamDestination());plain.call(this,t)}return plain.call(this,to,...a)};
@@ -2320,7 +2320,7 @@ const fwd=()=>inVR()?C.getWorldDirection(V(0,0,0)).setY(0).normalize():V(Math.si
 // On PC the shot is drawn on the game's own canvas and copied on the graphics card. VR has to read it back.
 const lens=new T.PerspectiveCamera(60,16/9,.08,240),raw=document.createElement('canvas'),rx=raw.getContext('2d'),size=new T.Vector2();let rt=null;
 const label=()=>{sx.font='bold 20px monospace';sx.fillStyle='#fff';sx.fillText(MODES[mode],12,256);if(recorder){const s=(performance.now()-start)/1000|0;sx.fillStyle='#f22';sx.fillText('\u25cf REC '+(s/60|0)+':'+String(s%60).padStart(2,'0'),12,28)}stex.needsUpdate=true};
-function aim(){const head=V(you.p.x,you.p.y+1.15,you.p.z),f=fwd();
+function aimLens(){const head=V(you.p.x,you.p.y+1.15,you.p.z),f=fwd();
  lens.fov=mode===1?75:62;lens.updateProjectionMatrix();
  if(mode===1){ // first person: exactly what your eyes see
   if(inVR()){C.getWorldPosition(lens.position);C.getWorldQuaternion(lens.quaternion)}
@@ -2329,7 +2329,7 @@ function aim(){const head=V(you.p.x,you.p.y+1.15,you.p.z),f=fwd();
   else{const from=head.clone().addScaledVector(f,-3);from.y+=1;if(you.p.x>400&&window.mapRay){const k=mapRay(head,from);if(k<1)from.lerpVectors(head,from,Math.max(.15,k-.1))}lens.position.copy(from)}
   lens.lookAt(head)}
  lens.updateMatrixWorld()}
-function shoot(){const vr=inVR();if(vr&&job)return;aim();
+function shoot(){const vr=inVR();if(vr&&job)return;aimLens();
  const first=mode===1,b=you.named['Bone.032'],hs=b.scale.x,vis=you.root.visible,mouth=you.mouth.visible,g=you.cos?.shades,gv=g?.visible,old=R.getRenderTarget(),xr=R.xr.enabled,fv=flip.visible;
  you.root.visible=true;you.mouth.visible=!first;b.scale.setScalar(first?.001:1);if(g)g.visible=!first;cam.visible=mode===0;back.visible=flip.visible=false;R.xr.enabled=false;
  const restore=()=>{R.setRenderTarget(old);R.xr.enabled=xr;you.root.visible=vis;you.mouth.visible=mouth;b.scale.setScalar(hs);if(g)g.visible=gv;cam.visible=back.visible=true;flip.visible=fv};
